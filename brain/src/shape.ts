@@ -92,3 +92,17 @@ export function half(S:Sphere,index:Uint32Array,U:Float32Array,sign:number):THRE
   return geometry(b,index,d,h,s);
 }
 
+
+/** Picks evenly scattered spots on a surface for the points of light. */
+export function scatter(surface:THREE.BufferGeometry,count:number,seed:number):THREE.BufferGeometry{
+  const rnd=random(seed),total=surface.attributes.position.count,g=new THREE.BufferGeometry(),order=new Uint32Array(total).map((_,i)=>i);
+  count=Math.min(count,total);
+  for(let i=0;i<count;i++){const j=i+(rnd()*(total-i)|0),t=order[i];order[i]=order[j];order[j]=t}   // no spot is used twice
+  for(const name of['position','normal','flat0','nflat','height']){
+    const from=surface.attributes[name] as THREE.BufferAttribute,k=from.itemSize,data=new Float32Array(count*k);
+    for(let i=0;i<count;i++)for(let c=0;c<k;c++)data[i*k+c]=from.array[order[i]*k+c];
+    g.setAttribute(name,new THREE.BufferAttribute(data,k));
+  }
+  g.setAttribute('seed',new THREE.BufferAttribute(new Float32Array(count).map(()=>rnd()),1));g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),9);
+  return g;
+}

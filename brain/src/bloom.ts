@@ -4,7 +4,7 @@ const bright = `uniform sampler2D map;uniform vec2 px;varying vec2 v;void main()
 for(int x=0;x<2;x++)for(int y=0;y<2;y++)c+=texture2D(map,v+px*(vec2(float(x),float(y))*2.-1.)).rgb;c*=.25;gl_FragColor=vec4(c*smoothstep(.28,.95,max(c.r,max(c.g,c.b))),1.);}`;
 const blur = `uniform sampler2D map;uniform vec2 px;varying vec2 v;void main(){vec3 c=texture2D(map,v).rgb*.2;
 for(int i=1;i<6;i++){float f=float(i),w=.16*exp(-f*f*.09);c+=(texture2D(map,v+px*f).rgb+texture2D(map,v-px*f).rgb)*w*.78;}gl_FragColor=vec4(c,1.);}`;
-const add = `uniform sampler2D map,wide;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(map,v).rgb*.34+texture2D(wide,v).rgb*.36,1.);}`;
+const add = `uniform sampler2D map,wide;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(map,v).rgb*.10+texture2D(wide,v).rgb*.14,1.);}`;
 
 export class Bloom {
   private scene = new THREE.Scene();

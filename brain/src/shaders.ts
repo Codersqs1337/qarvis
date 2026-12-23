@@ -1,62 +1,74 @@
-/** All the GPU code: glass, nerve fibres, and the sparks where pulses land. */
-/* ---------- clear glass: bright where it curves away, see-through where it faces you ---------- */
-export const U={time:{value:0},dots:{value:900},beat:{value:0},fold:{value:1},open:{value:0},src:{value:[0,1,2,3,4].map(()=>new THREE.Vector4(0,0,0,-99))}};
-export const vertex=`
-attribute vec3 flat0,nflat;attribute float height,shade;uniform float fold,time,beat;uniform vec4 src[5];
-varying vec3 vN,vP,vR;varying float vH,vS;
-void main(){vec3 p=mix(flat0,position,fold);vR=p;
-// living tissue: slow waves roll through it, each beat swells it, and signals lift the folds they pass
-float live=sin(p.x*5.+time*1.5)*sin(p.y*4.6-time*1.2)*sin(p.z*4.2+time*1.7)*.026+beat*(.018+.014*height),lift=0.;
-for(int i=0;i<5;i++){float t=time-src[i].w,q=t*.62-distance(p,src[i].xyz);lift+=step(0.,t)*exp(-q*q*90.)*smoothstep(3.,.8,t);}
-p+=nflat*(live+lift*.05);vN=normalize(mat3(modelMatrix)*mix(nflat,normal,fold));
-vH=mix(.93,height,fold);vS=shade;vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
-export const fragment=`
-precision highp float;
-uniform float time,fold,front;uniform vec4 src[5];varying vec3 vN,vP,vR;varying float vH,vS;
-void main(){
-  vec3 N=normalize(vN),V=normalize(cameraPosition-vP);if(dot(N,V)<0.)N=-N;
-  float nv=max(dot(N,V),0.),rim=pow(1.-nv,2.6),groove=1.-vH;
-  float a=time*.7,b=time*-.45+2.;
-  vec3 L1=normalize(vec3(sin(a)*1.1,.75+.25*sin(time*.5),.75+.35*cos(a))),L2=normalize(vec3(cos(b)*1.2,.15+.5*sin(b*1.3),.55));
-  float h1=max(dot(N,normalize(L1+V)),0.),h2=max(dot(N,normalize(L2+V)),0.);
-  vec3 Q=reflect(-V,N);                                                    // reflections of two gliding strip lights
-  float strip=smoothstep(.12,.0,abs(Q.x*.8+Q.y*.35-sin(time*.55)*.95))*smoothstep(-.1,.5,Q.y)
-             +smoothstep(.07,.0,abs(Q.x-Q.y*.5+sin(time*.4+1.)*.9))*smoothstep(.2,.7,Q.z)*.6;
-  float shine=pow(h1,140.)*.7+pow(h1,16.)*.09+pow(h2,80.)*.35+strip*.09*(.3+vH);
-  float w=vP.x*.75+vP.y*.5-(fract(time*.17)*5.-2.5),sweep=exp(-w*w*60.);   // gleam that crosses the whole brain
-  shine+=sweep*(.07+rim*.8);
-  float far=mix(.45,1.25,smoothstep(-1.,1.,vP.z));                         // farther parts are dimmer
-  float e=0.;
-  for(int i=0;i<5;i++){float t=time-src[i].w,d=distance(vR,src[i].xyz),q=t*.62-d;
-    e+=step(0.,t)*(exp(-q*q*170.)+.3*step(0.,q)*exp(-q*4.5))*exp(-d)*smoothstep(4.,1.5,t);}
-  e*=smoothstep(.12,.8,groove)*.9+.08;
-  vec3 c3=vR*7.+time*vec3(.5,-.35,.4);for(int i=0;i<3;i++)c3+=sin(c3.yzx*1.3+time*.35)*.7;
-  float caustic=pow(1.-abs(sin(c3.x+c3.y*.7)),9.)*.05;
-  float glass=(.02+rim*.7)*far+shine+caustic*far*(.4+.6*nv);                                        // nearest surface
-  float inside=(.003+rim*.045+shine*.03)*far;                                            // everything seen through it
-  float c=mix(inside,glass,front)*mix(.75,1.,vS)+e*mix(.15,.8,front);
-  gl_FragColor=vec4(mix(vec3(.90,.95,1.),vec3(1.),min(1.,c))*c,1.);
-}`;
-/* ---------- nerve fibres: fan out from the core to the folds, carrying pulses ---------- */
-const pulse=`float pulse(float along,float k){float q=fract(time*(.17+.05*k)+k)*1.9-along;return step(0.,q)*exp(-q*9.)+exp(-q*q*900.)*.6;}`;
-const sway=`vec3 sway(vec3 p,float along,float k){float m=sin(along*3.1416);return p+m*.012*vec3(sin(time*1.1+k*6.+along*4.),cos(time*.9+k*5.+along*3.),sin(time*1.2+k*4.));}`;
-export const fibreVertex=`attribute float along,seed;attribute vec4 tone;uniform float time;varying float vA,vK;varying vec3 vN,vP;varying vec4 vT;`+sway+`
-void main(){vA=along;vK=seed;vT=tone;vec4 w=modelMatrix*vec4(sway(position,along,seed),1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`;
-export const fibreFragment=`precision highp float;uniform float time,fold;varying float vA,vK;varying vec3 vN,vP;varying vec4 vT;`+pulse+`
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),L=normalize(vec3(-.4,.9,.6)),L2=normalize(vec3(.8,.1,.7));
-float shine=pow(max(dot(N,normalize(L+V)),0.),60.),soft=pow(max(dot(N,normalize(L2+V)),0.),18.),rim=pow(1.-max(dot(N,V),0.),2.5);
-float p=pulse(vA,vK),gleam=pow(.5+.5*sin(vA*5.-time*1.6+vK*6.28),14.),far=mix(.4,1.1,smoothstep(-.9,.9,vP.z));
-vec3 blue=vec3(.10,.42,1.);
-vec3 c=vT.rgb*(.22+.5*max(dot(N,L),0.))+vec3(.9,.96,1.)*(shine*.9+soft*.12);     // polished surface
-c+=vT.a>.5?blue*(rim*.45+gleam*.25+p*.5):vT.rgb*(rim*.6+gleam*.7+p*1.5)+vec3(1.)*p*p*.35;
-gl_FragColor=vec4(c*far*smoothstep(.2,1.,fold),1.);}`;
-export const sparkVertex=`attribute float along,seed;attribute vec4 tone;uniform float time,fold,dots;varying float vC;varying vec3 vT;`+pulse+`
-void main(){vT=mix(tone.rgb,vec3(.10,.42,1.),tone.a);float c=pulse(1.,seed);vec4 w=modelMatrix*vec4(position,1.);vC=(c+.25)*smoothstep(.35,1.,fold)*mix(.35,1.1,smoothstep(-.9,.9,w.z));
-gl_Position=projectionMatrix*viewMatrix*w;gl_PointSize=dots*(.03+.04*min(c,1.2))/gl_Position.w;}`;
-export const sparkFragment=`precision highp float;varying float vC;varying vec3 vT;void main(){float d=length(gl_PointCoord-.5)*2.;
-gl_FragColor=vec4(vC*(mix(vT,vec3(1.),.45)*exp(-d*d*22.)+vT*.9*max(0.,1.-d)*(1.-d)),1.);}`;
+/** Points of light on a faint shell of clear glass. The far wall is drawn first, so light can be bent on its way in and again on its way out. */
+export const U = {
+  time: { value: 0 }, gather: { value: 1 }, dots: { value: 900 }, shell: { value: .1 }, gain: { value: 1 },   // gain: phones have fewer points, so each is bigger and brighter
+  beat: { value: 0 }, fold: { value: 1 }, open: { value: 0 },
+  back: { value: null as THREE.Texture | null }, screen: { value: new THREE.Vector2(1, 1) },
+  src: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector4(0, 0, 0, -99)) },
+};
 
-/* ---------- thoughts: motes that spiral in from the dark and are absorbed ---------- */
-export const inflowVertex=`attribute vec4 path;uniform float time,dots;varying float vC;varying vec3 vT;
-void main(){vT=vec3(.35,.62,1.);float t=fract(time*path.w+path.z),r=mix(3.1,.75,t*t*(3.-2.*t)),a=path.x+t*4.5+time*.05,h=path.y*mix(1.6,.45,t);
-vec4 w=vec4(cos(a)*r,h-.15,sin(a)*r,1.);vC=smoothstep(0.,.25,t)*smoothstep(1.,.86,t)*mix(.25,1.,t);gl_Position=projectionMatrix*viewMatrix*w;gl_PointSize=dots*.022/gl_Position.w;}`;
+export const vertex = `
+attribute vec3 flat0,nflat;attribute float height,shade;uniform float fold,time,beat;uniform vec4 src[5];
+varying vec3 vN,vF,vP,vR;varying float vH;
+void main(){vec3 p=mix(flat0,position,fold);vR=p;
+  // a calm breath and beat; a tapped signal gently lifts the folds it passes
+  float lift=0.;for(int i=0;i<5;i++){float t=time-src[i].w,q=t*.55-distance(p,src[i].xyz);lift+=step(0.,t)*exp(-q*q*40.)*smoothstep(3.2,.8,t);}
+  p+=nflat*(beat*.012+lift*.03);
+  mat3 m=mat3(modelMatrix);vN=m*mix(nflat,normal,fold);vF=m*nflat;
+  vH=mix(1.,height,fold);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+
+/** Far wall: stores which way it faces, and how far away it is. */
+export const backFragment = `precision highp float;varying vec3 vN,vF,vP;
+void main(){gl_FragColor=vec4(normalize(mix(vF,vN,.35))*.5+.5,clamp((vP.z+1.6)/3.2,0.,1.));}`;
+
+export const fragment = `
+precision highp float;
+uniform float time,shell,gather;uniform vec4 src[5];uniform sampler2D back;uniform vec2 screen;varying vec3 vN,vF,vP,vR;varying float vH;
+float box(vec2 p,vec2 s,float soft){vec2 d=abs(p)-s;return smoothstep(soft,-soft,max(d.x,d.y));}
+// a dark photo studio: one big light overhead, a white panel on the left, a blue one on the right
+vec3 studio(vec3 d){
+  vec3 c=mix(vec3(.002,.003,.006),vec3(.03,.036,.045),smoothstep(-.6,1.,d.y));
+  if(d.y>0.)c+=vec3(.95,.98,1.)*box(d.xz/(d.y+.25)-vec2(-.15,.25),vec2(.62,.42),.28)*1.25;
+  if(d.x<0.)c+=vec3(.92,.96,1.)*box(d.yz/(-d.x+.2)-vec2(.1,.35),vec2(.75,.2),.16)*.9;
+  if(d.x>0.)c+=vec3(.10,.36,1.)*box(d.yz/(d.x+.2)-vec2(0.,-.1),vec2(.9,.34),.25)*.75;
+  return c;}
+void main(){
+  vec3 I=normalize(vP-cameraPosition),N=normalize(mix(normalize(vF),normalize(vN),.8));
+  if(dot(N,I)>0.)N=normalize(N-I*dot(N,I)*1.02);
+  float nv=clamp(-dot(N,I),0.,1.),fresnel=.04+.96*pow(1.-nv,4.);
+  vec2 uv=gl_FragCoord.xy/screen;vec3 r=refract(I,N,1./1.18);
+  vec4 b=texture2D(back,uv+r.xy*.05);vec3 nb=normalize(b.xyz*2.-1.);
+  float thick=clamp(vP.z-(b.w*3.2-1.6),0.,2.);
+  vec3 o=refract(r,-nb,1.18);if(dot(o,o)<.01)o=reflect(r,-nb);            // out the far side, or bounced back in
+  vec3 through=studio(normalize(o))*mix(vec3(1.),vec3(.66,.82,1.),min(1.,thick*.65));   // thick glass turns blue
+  float edge=pow(1.-nv,2.1),farEdge=pow(1.-abs(dot(nb,r)),2.4);           // glass is brightest where it curves away
+  vec3 c=through*.42*(1.-fresnel)+studio(reflect(I,N))*(fresnel+.16);
+  c+=vec3(.90,.95,1.)*edge*.72;                                             // near wall
+  c+=vec3(.50,.68,1.)*farEdge*.20*(1.-edge);                                // far wall, seen through the glass
+  float key=pow(max(dot(N,normalize(normalize(vec3(-.45,.8,.6))-I)),0.),110.),fill=pow(max(dot(N,normalize(normalize(vec3(.75,.35,.5))-I)),0.),50.);
+  c+=vec3(1.)*key*.85+vec3(.45,.66,1.)*fill*.28;                            // two small, crisp highlights
+  c*=1.75*mix(.62,1.,smoothstep(.05,.75,vH));                                    // depth in the grooves
+  float e=0.;for(int i=0;i<5;i++){float t=time-src[i].w,q=t*.55-distance(vR,src[i].xyz);e+=step(0.,t)*exp(-q*q*40.)*smoothstep(3.2,.8,t);}
+  c+=vec3(.08,.36,1.)*e*.55;
+  c=c/(1.+max(vec3(0.),c-.75)*.8);
+  gl_FragColor=vec4(pow(c,vec3(1./1.5))*shell*smoothstep(.55,1.,gather),1.);
+}`;
+
+/** The brain itself: fine white points sitting on the folds. They fly in, breathe, and light up as waves pass. */
+export const pointVertex = `
+attribute vec3 flat0,nflat;attribute float height,seed;uniform float fold,time,beat,gather,dots,open,gain;uniform vec4 src[5];varying float vC;varying float vB;
+void main(){vec3 p=mix(flat0,position,fold),n=normalize(mix(nflat,normal,fold));
+  float s1=fract(seed*13.7),s2=fract(seed*57.3),e=0.,h=mix(1.,height,fold);
+  for(int i=0;i<5;i++){float t=time-src[i].w,q=t*.55-distance(p,src[i].xyz);e+=step(0.,t)*exp(-q*q*60.)*smoothstep(3.2,.6,t);}
+  float w=p.z*.8+p.y*.35-(fract(time*.14)*4.4-2.2),wave=exp(-w*w*22.);      // one slow wave from back to front
+  vec3 at=p+nflat*(.004+beat*.014+wave*.022*s1+e*.05*(.4+s2)+.006*sin(time*1.1+seed*40.));
+  // opening: each point spirals in from its own place in the dark
+  float g=clamp(gather*1.35-s1*.35,0.,1.);g=1.-pow(1.-g,3.);
+  float a=(1.-g)*(2.6+s2*2.),ca=cos(a),sa=sin(a);vec3 off=at*(1.+(1.-g)*(1.6+2.4*s2));off.xz=mat2(ca,-sa,sa,ca)*off.xz;
+  vec4 m=modelMatrix*vec4(off,1.);vec3 N=normalize(mat3(modelMatrix)*n),V=normalize(cameraPosition-m.xyz);
+  float face=dot(N,V),front=smoothstep(-.25,.35,face),rim=pow(1.-abs(face),2.);
+  float ridge=smoothstep(.62,.97,h),inner=mix(smoothstep(.07,.24,abs(flat0.x)),1.,open);     // the walls between the halves show only when opened
+  vC=(mix(.035,.60,front)*mix(.03,1.,ridge)+rim*.42*front*mix(.15,1.,ridge)+wave*.35*front*ridge+e*.9*mix(.25,1.,ridge))*inner*mix(.5,1.1,smoothstep(-.9,.9,m.z))*(.75+.35*s2);
+  vC*=gain*mix(.5,1.,g);vB=clamp(e*1.2,0.,1.);
+  gl_Position=projectionMatrix*viewMatrix*m;gl_PointSize=max(1.,dots*mix(1.,gain,.6)*(.0060+.0022*s2+.004*e)/gl_Position.w);}`;
+export const pointFragment = `precision highp float;varying float vC,vB;
+void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,.35,d);gl_FragColor=vec4(mix(vec3(.93,.96,1.),vec3(.22,.52,1.),vB)*vC*a,1.);}`;
