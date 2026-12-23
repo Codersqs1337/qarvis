@@ -1,0 +1,14 @@
+{
+  "name": "qarvis-core-brain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && python3 -m http.server 8123 --bind 127.0.0.1"
+  },
+  "devDependencies": {
+    "@types/three": "0.128.0",
+    "typescript": "6.0.2"
+  }
+}
