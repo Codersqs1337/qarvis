@@ -25,20 +25,20 @@ async function start(){
   // three passes: faint inner layers, then find the nearest surface, then draw it as bright glass
   const pass=(front:number,o:THREE.ShaderMaterialParameters)=>new THREE.ShaderMaterial({uniforms:{...U,front:{value:front}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,...o});
   const inner=pass(0,{}),depth=pass(0,{blending:THREE.NoBlending,colorWrite:false,depthWrite:true}),outer=pass(1,{});
-  const strands=new THREE.ShaderMaterial({uniforms:U,vertexShader:fibreVertex,fragmentShader:fibreFragment,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
+  const strands=new THREE.ShaderMaterial({uniforms:U,vertexShader:fibreVertex,fragmentShader:fibreFragment});
   const add=(g:THREE.BufferGeometry)=>{const m=new THREE.Mesh(g,inner);brain.add(m);[depth,outer].forEach((k,i)=>{const l=new THREE.Mesh(g,k);l.renderOrder=2+i;m.add(l)});return m};
   const glow=new THREE.ShaderMaterial({uniforms:{...U,dots:U.dots},vertexShader:sparkVertex,fragmentShader:sparkFragment,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
-  const nerves=(m:THREE.Object3D,[a,b]:[THREE.BufferGeometry,THREE.BufferGeometry])=>{const l=new THREE.LineSegments(a,strands),k=new THREE.Points(b,glow);l.renderOrder=k.renderOrder=1;m.add(l,k);return l};
+  const nerves=(m:THREE.Object3D,[a,b]:[THREE.BufferGeometry,THREE.BufferGeometry])=>{const l=new THREE.Mesh(a,strands),k=new THREE.Points(b,glow);l.renderOrder=-1;k.renderOrder=1;m.add(l,k);return l};
   const A=add(half(S,index,right,1));await rest();
   const B=add(half(S,flipped,left,-1));await rest();
   nerves(A,fan(A.geometry,1,3));nerves(B,fan(B.geometry,-1,8));const link=nerves(brain,bridge(17));
 
   // drifting dust gives the space depth
-  const r=random(5),dust=new Float32Array(240*3).map(()=>(r()-.5)*7),dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(dust,3));
+  const r=random(5),dust=new Float32Array(70*3).map(()=>(r()-.5)*7),dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(dust,3));
   const motes=new THREE.Points(dg,new THREE.PointsMaterial({color:0xffffff,size:.012,transparent:true,opacity:.35,depthWrite:false}));scene.add(motes);
 
   // thoughts drifting in from the dark
-  const count=small?260:620,way=new Float32Array(count*4);for(let i=0;i<count;i++)way.set([r()*6.283,(r()-.5)*2,r(),.05+.06*r()],i*4);
+  const count=small?40:80,way=new Float32Array(count*4);for(let i=0;i<count;i++)way.set([r()*6.283,(r()-.5)*2,r(),.05+.06*r()],i*4);
   const flow=new THREE.BufferGeometry();flow.setAttribute('position',new THREE.BufferAttribute(new Float32Array(count*3),3));flow.setAttribute('path',new THREE.BufferAttribute(way,4));
   const inflow=new THREE.Points(flow,new THREE.ShaderMaterial({uniforms:U,vertexShader:inflowVertex,fragmentShader:sparkFragment,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));inflow.frustumCulled=false;scene.add(inflow);
 
