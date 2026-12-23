@@ -1,7 +1,7 @@
 /** Soft glow: copies the finished frame, blurs its bright parts and adds them back. */
 const full = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const bright = `uniform sampler2D map;uniform vec2 px;varying vec2 v;void main(){vec3 c=vec3(0.);
-for(int x=0;x<2;x++)for(int y=0;y<2;y++)c+=texture2D(map,v+px*(vec2(float(x),float(y))*2.-1.)).rgb;c*=.25;gl_FragColor=vec4(c*smoothstep(.28,.95,max(c.r,c.g)),1.);}`;
+for(int x=0;x<2;x++)for(int y=0;y<2;y++)c+=texture2D(map,v+px*(vec2(float(x),float(y))*2.-1.)).rgb;c*=.25;gl_FragColor=vec4(c*smoothstep(.28,.95,max(c.r,max(c.g,c.b))),1.);}`;
 const blur = `uniform sampler2D map;uniform vec2 px;varying vec2 v;void main(){vec3 c=texture2D(map,v).rgb*.2;
 for(int i=1;i<6;i++){float f=float(i),w=.16*exp(-f*f*.09);c+=(texture2D(map,v+px*f).rgb+texture2D(map,v-px*f).rgb)*w*.78;}gl_FragColor=vec4(c,1.);}`;
 const add = `uniform sampler2D map,wide;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(map,v).rgb*.34+texture2D(wide,v).rgb*.36,1.);}`;

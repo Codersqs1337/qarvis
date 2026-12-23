@@ -25,7 +25,7 @@ async function start(){
   // three passes: faint inner layers, then find the nearest surface, then draw it as bright glass
   const pass=(front:number,o:THREE.ShaderMaterialParameters)=>new THREE.ShaderMaterial({uniforms:{...U,front:{value:front}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,...o});
   const inner=pass(0,{}),depth=pass(0,{blending:THREE.NoBlending,colorWrite:false,depthWrite:true}),outer=pass(1,{});
-  const strands=new THREE.ShaderMaterial({uniforms:U,vertexShader:fibreVertex,fragmentShader:fibreFragment,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  const strands=new THREE.ShaderMaterial({uniforms:U,vertexShader:fibreVertex,fragmentShader:fibreFragment,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
   const add=(g:THREE.BufferGeometry)=>{const m=new THREE.Mesh(g,inner);brain.add(m);[depth,outer].forEach((k,i)=>{const l=new THREE.Mesh(g,k);l.renderOrder=2+i;m.add(l)});return m};
   const glow=new THREE.ShaderMaterial({uniforms:{...U,dots:U.dots},vertexShader:sparkVertex,fragmentShader:sparkFragment,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
   const nerves=(m:THREE.Object3D,[a,b]:[THREE.BufferGeometry,THREE.BufferGeometry])=>{const l=new THREE.LineSegments(a,strands),k=new THREE.Points(b,glow);l.renderOrder=k.renderOrder=1;m.add(l,k);return l};

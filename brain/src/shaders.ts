@@ -40,17 +40,32 @@ void main(){
 /* ---------- nerve fibres: fan out from the core to the folds, carrying pulses ---------- */
 const pulse=`float pulse(float along,float k){float s=0.;for(int i=0;i<3;i++){float f=float(i),q=fract(time*(.13+.09*fract(k*7.3+f*.37))+k+f*.333)*1.8-along;
   s+=step(0.,q)*(exp(-q*13.)*.75+exp(-q*q*2200.)*1.3);}return s;}`;
+/** Each strand's colour, picked from its seed. Alpha 1 marks a glossy black strand. */
+const tint=`vec4 tint(float k){float h=fract(k*17.31);
+  if(h<.30)return vec4(.04,.30,1.,0.);     // electric blue
+  if(h<.46)return vec4(.0,.72,1.,0.);      // sky blue
+  if(h<.66)return vec4(.10,.16,.30,1.);    // black, with a blue glint
+  if(h<.76)return vec4(.0,1.,.78,0.);      // turquoise
+  if(h<.86)return vec4(.48,.16,1.,0.);     // violet
+  if(h<.94)return vec4(1.,.10,.50,0.);     // pink
+  return vec4(1.,.62,.08,0.);}             // gold
+`;
 const sway=`vec3 sway(vec3 p,float along,float k){float m=sin(along*3.1416);return p+m*.022*vec3(sin(time*1.7+k*40.+along*7.),cos(time*1.4+k*31.+along*6.),sin(time*1.9+k*23.));}`;
 export const fibreVertex=`attribute float along,seed;uniform float time;varying float vA,vK,vF;`+sway+`
 void main(){vA=along;vK=seed;vec4 w=modelMatrix*vec4(sway(position,along,seed),1.);vF=mix(.35,1.3,smoothstep(-.9,.9,w.z));gl_Position=projectionMatrix*viewMatrix*w;}`;
-export const fibreFragment=`precision highp float;uniform float time,fold;varying float vA,vK,vF;`+pulse+`
-void main(){float c=(.06*(.35+vA)+pulse(vA,vK)*.75)*smoothstep(.02,.6,vA)*smoothstep(.35,1.,fold)*vF;gl_FragColor=vec4(vec3(c),1.);}`;
-export const sparkVertex=`attribute float along,seed;uniform float time,fold,dots;varying float vC;`+pulse+`
-void main(){float c=pulse(1.,seed);vec4 w=modelMatrix*vec4(position,1.);vC=(c+.05)*smoothstep(.35,1.,fold)*mix(.4,1.2,smoothstep(-.9,.9,w.z));
+export const fibreFragment=`precision highp float;uniform float time,fold;varying float vA,vK,vF;`+pulse+tint+`
+void main(){float fade=smoothstep(.02,.5,vA)*smoothstep(.35,1.,fold),p=pulse(vA,vK);vec4 c=tint(vK);
+float gloss=pow(.5+.5*sin(vA*9.-time*2.2+vK*50.),10.);                  // a shine that slides along every strand
+vec3 col=c.a>.5?vec3(.012,.016,.03)+vec3(.35,.55,1.)*(gloss*.55+p*.35)
+  :c.rgb*(.30+.25*vA+gloss*.75+p*1.25)+vec3(1.)*(gloss*.16+max(0.,p-.8)*.6);
+gl_FragColor=vec4(col*vF*fade,c.a*.92*fade);}`;   // premultiplied: alpha 0 glows, alpha 1 covers
+export const sparkVertex=`attribute float along,seed;uniform float time,fold,dots;varying float vC;varying vec3 vT;`+pulse+tint+`
+void main(){float c=pulse(1.,seed);vec4 k=tint(seed);vT=k.a>.5?vec3(.45,.65,1.):k.rgb;vec4 w=modelMatrix*vec4(position,1.);vC=(c+.05)*smoothstep(.35,1.,fold)*mix(.4,1.2,smoothstep(-.9,.9,w.z));
 gl_Position=projectionMatrix*viewMatrix*w;gl_PointSize=dots*(.012+.045*min(c,1.3))/gl_Position.w;}`;
-export const sparkFragment=`precision highp float;varying float vC;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(vC*(exp(-d*d*14.)+.35*max(0.,1.-d)*(1.-d))),1.);}`;
+export const sparkFragment=`precision highp float;varying float vC;varying vec3 vT;void main(){float d=length(gl_PointCoord-.5)*2.;
+gl_FragColor=vec4(vC*(mix(vT,vec3(1.),.45)*exp(-d*d*22.)+vT*.9*max(0.,1.-d)*(1.-d)),1.);}`;
 
 /* ---------- thoughts: motes that spiral in from the dark and are absorbed ---------- */
-export const inflowVertex=`attribute vec4 path;uniform float time,dots;varying float vC;
-void main(){float t=fract(time*path.w+path.z),r=mix(3.1,.75,t*t*(3.-2.*t)),a=path.x+t*4.5+time*.05,h=path.y*mix(1.6,.45,t);
+export const inflowVertex=`attribute vec4 path;uniform float time,dots;varying float vC;varying vec3 vT;`+tint+`
+void main(){vT=mix(vec3(1.),tint(path.z).rgb,.6);float t=fract(time*path.w+path.z),r=mix(3.1,.75,t*t*(3.-2.*t)),a=path.x+t*4.5+time*.05,h=path.y*mix(1.6,.45,t);
 vec4 w=vec4(cos(a)*r,h-.15,sin(a)*r,1.);vC=smoothstep(0.,.25,t)*smoothstep(1.,.86,t)*mix(.25,1.,t);gl_Position=projectionMatrix*viewMatrix*w;gl_PointSize=dots*.022/gl_Position.w;}`;
